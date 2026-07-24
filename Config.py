@@ -1,0 +1,3 @@
+SERVER = "127.0.0.1"
+DRIVER = "ODBC Driver 18 for SQL Server"
+SQL_REPOSITORY = r""
