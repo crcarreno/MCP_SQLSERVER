@@ -6,10 +6,10 @@ MCP (Model Context Protocol) para gestión de bases de datos SQL Server. Expone 
 
 ## Configuración
 
-| Variable | Descripción |
-|---|---|
-| `SERVER` | Servidor SQL Server (SRVGPDEVBD,2669) |
-| `DRIVER` | ODBC Driver 18 for SQL Server |
+| Variable | Descripción                                       |
+|---|---------------------------------------------------|
+| `SERVER` | Servidor SQL Server (127.0.0.1:1433)              |
+| `DRIVER` | ODBC Driver 18 for SQL Server                     |
 | `SQL_REPOSITORY` | Ruta donde se persisten migraciones y Current.sql |
 
 ---
@@ -108,8 +108,6 @@ Métodos privados de validación y parseo:
 ---
 
 ## Documentación adicional
-
-Ver `.ai/docs/` para arquitectura, reglas de negocio, decisiones técnicas y glosario.
 
 ```bash
 pip install -r requirements.txt
