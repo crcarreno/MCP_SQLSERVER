@@ -1,196 +1,340 @@
 from mcp.server.fastmcp import FastMCP
 from services.SqlServer import SqlServer
+from services.ConfigManager import config_manager
+import Config
 
 mcp = FastMCP("Graphify MCP")
 
 sql = SqlServer()
 
+
 '''
-    Consultas de objetos en base
+    Connection configuration
+'''
+
+
+def _refresh_config():
+    """
+    Keeps Config.py constants synchronized with config.json.
+    """
+    Config.refresh()
+
+
+@mcp.tool()
+def get_config():
+    """
+    Returns the current SQL Server connection configuration.
+
+    Use this tool to check the server, port, database,
+    driver, and authentication type. The password is hidden.
+    """
+    return config_manager.get_safe_config()
+
+
+@mcp.tool()
+def set_config(
+    server: str = None,
+    port: str = None,
+    database: str = None,
+    driver: str = None,
+    auth_type: str = None,
+    username: str = None,
+    password: str = None,
+    trust_server_certificate: bool = None,
+    sql_repository: str = None
+):
+    """
+    Saves SQL Server connection settings to config.json.
+
+    Only updates the parameters it receives; the rest are preserved.
+    auth_type must be "windows" or "sqlserver".
+    """
+    updates = {}
+
+    if server is not None:
+        updates["server"] = server
+    if port is not None:
+        updates["port"] = port
+    if database is not None:
+        updates["database"] = database
+    if driver is not None:
+        updates["driver"] = driver
+    if auth_type is not None:
+        updates["auth_type"] = auth_type
+    if username is not None:
+        updates["username"] = username
+    if password is not None:
+        updates["password"] = password
+    if trust_server_certificate is not None:
+        updates["trust_server_certificate"] = trust_server_certificate
+    if sql_repository is not None:
+        updates["sql_repository"] = sql_repository
+
+    config_manager.update(**updates)
+    _refresh_config()
+
+    return {
+        "success": True,
+        "message": "Configuration saved.",
+        "config": config_manager.get_safe_config()
+    }
+
+
+@mcp.tool()
+def configure_connection(
+    server: str,
+    auth_type: str,
+    database: str = "",
+    port: str = "",
+    driver: str = "ODBC Driver 18 for SQL Server",
+    username: str = "",
+    password: str = "",
+    trust_server_certificate: bool = True,
+    sql_repository: str = ""
+):
+    """
+    Configures the SQL Server connection in a guided way.
+
+    Use this tool when the user wants to change server or database.
+    auth_type must be "windows" for domain auth or "sqlserver" for
+    username/password authentication.
+    """
+    config_manager.save({
+        "server": server,
+        "port": port,
+        "database": database,
+        "driver": driver,
+        "auth_type": auth_type,
+        "username": username,
+        "password": password,
+        "trust_server_certificate": trust_server_certificate,
+        "sql_repository": sql_repository
+    })
+
+    _refresh_config()
+
+    return {
+        "success": True,
+        "message": "Connection configured.",
+        "config": config_manager.get_safe_config()
+    }
+
+
+@mcp.tool()
+def test_connection(database: str = ""):
+    """
+    Tests the current SQL Server connection.
+
+    If no database is given, uses the configured default.
+    Returns success or the error message.
+    """
+    try:
+        db = database or None
+        connection = sql.connect(db)
+        cursor = connection.cursor()
+        cursor.execute("SELECT @@SERVERNAME AS ServerName")
+        row = cursor.fetchone()
+        connection.close()
+
+        return {
+            "success": True,
+            "message": "Connection successful.",
+            "server": row.ServerName
+        }
+
+    except Exception as ex:
+        return {
+            "success": False,
+            "message": "Could not connect to SQL Server.",
+            "error": str(ex)
+        }
+
+'''
+    Database object queries
 '''
 @mcp.tool()
 def list_databases():
     """
-       Lista todas las bases de datos disponibles en el servidor SQL Server.
+       Lists all available databases on the SQL Server.
 
-       Utiliza esta herramienta cuando el usuario quiera conocer qué bases de
-       datos existen o cuando necesites identificar la base de datos antes de
-       consultar tablas, procedimientos o funciones.
+       Use this tool when the user wants to know which databases
+       exist or when you need to identify the database before
+       querying tables, procedures, or functions.
 
-       Devuelve el nombre de cada base de datos disponible.
+       Returns the name of each available database.
        """
     return sql.list_databases()
 
 @mcp.tool()
 def list_tables(database: str):
     """
-        Lista todas las tablas de una base de datos.
+        Lists all tables in a database.
 
-        Utiliza esta herramienta cuando el usuario solicite conocer las tablas
-        disponibles o antes de inspeccionar la estructura de una tabla específica.
+        Use this tool when the user wants to know the available tables
+        or before inspecting the structure of a specific table.
 
-        Devuelve el esquema, el nombre y el tipo de cada tabla.
+        Returns the schema, name, and type of each table.
     """
     return sql.list_tables(database)
 
 @mcp.tool()
 def describe_table(database: str, table: str):
     """
-        Devuelve la estructura completa de una tabla.
+        Returns the full structure of a table.
 
-        Utiliza esta herramienta cuando necesites conocer las columnas,
-        tipos de datos, longitudes, precisión, si aceptan valores NULL y
-        valores por defecto de una tabla.
+        Use this tool when you need to know the columns,
+        data types, lengths, precision, nullability and
+        default values of a table.
 
-        Devuelve la definición detallada de todas las columnas.
+        Returns the detailed definition of all columns.
     """
     return sql.describe_table(database, table)
 
 @mcp.tool()
 def list_procedures(database: str):
     """
-        Lista todos los procedimientos almacenados de una base de datos.
+        Lists all stored procedures in a database.
 
-        Utiliza esta herramienta cuando el usuario quiera conocer los
-        procedimientos existentes o antes de analizar uno en particular.
+        Use this tool when the user wants to know the existing
+        procedures or before analyzing a specific one.
 
-        Devuelve el esquema, nombre, fecha de creación y fecha de modificación.
+        Returns the schema, name, creation date, and modification date.
     """
     return sql.list_procedures(database)
 
 @mcp.tool()
 def describe_procedure(database: str, procedure: str):
     """
-        Obtiene la definición completa de un procedimiento almacenado.
+        Gets the complete definition of a stored procedure.
 
-        Utiliza esta herramienta cuando necesites explicar, analizar,
-        optimizar o modificar un procedimiento almacenado.
+        Use this tool when you need to explain, analyze,
+        optimize, or modify a stored procedure.
 
-        Devuelve los parámetros, el código SQL completo, la fecha de creación
-        y la fecha de modificación.
+        Returns parameters, full SQL code, creation date,
+        and modification date.
     """
     return sql.describe_procedure(database, procedure)
 
 @mcp.tool()
 def list_functions(database:str):
     """
-        Lista todas las funciones de una base de datos.
+        Lists all functions in a database.
 
-        Utiliza esta herramienta cuando el usuario quiera conocer las funciones
-        disponibles antes de inspeccionar alguna de ellas.
+        Use this tool when the user wants to know the available
+        functions before inspecting a specific one.
 
-        Devuelve el esquema, nombre, fecha de creación y fecha de modificación.
+        Returns the schema, name, creation date, and modification date.
     """
     return sql.list_functions(database)
 
 @mcp.tool()
 def describe_function(database: str, function: str):
     """
-        Obtiene la definición completa de una función SQL.
+        Gets the complete definition of a SQL function.
 
-        Utiliza esta herramienta cuando necesites analizar, explicar,
-        optimizar o comprender el funcionamiento de una función.
+        Use this tool when you need to analyze, explain,
+        optimize, or understand how a function works.
 
-        Devuelve los parámetros, el código SQL completo, la fecha de creación
-        y la fecha de modificación.
+        Returns parameters, full SQL code, creation date,
+        and modification date.
     """
     return sql.describe_function(database, function)
 
 @mcp.tool()
 def search_tables(database:str,text:str):
     """
-        Busca tablas cuyo nombre coincida parcial o totalmente con el texto indicado.
+        Searches for tables whose name partially or fully matches
+        the given text.
 
-        Utiliza esta herramienta cuando el usuario conozca únicamente una parte
-        del nombre de la tabla.
+        Use this tool when the user only knows part of the table name.
 
-        Devuelve el esquema y el nombre de las tablas encontradas.
+        Returns the schema and name of the matching tables.
     """
     return sql.search_tables(database,text)
 
 @mcp.tool()
 def search_columns(database:str,text:str):
     """
-        Busca columnas por nombre en todas las tablas de una base de datos.
+        Searches for columns by name across all tables in a database.
 
-        Utiliza esta herramienta cuando el usuario pregunte dónde se encuentra
-        un campo específico o necesite localizar una columna.
+        Use this tool when the user asks where a specific field
+        is located or needs to locate a column.
 
-        Devuelve el esquema, la tabla, la columna y el tipo de dato.
+        Returns the schema, table, column, and data type.
     """
     return sql.search_columns(database,text)
 
 @mcp.tool()
 def search_procedures(database:str,text:str):
     """
-        Busca procedimientos almacenados cuyo nombre coincida parcial o totalmente
-        con el texto indicado.
+        Searches for stored procedures whose name partially or fully
+        matches the given text.
 
-        Utiliza esta herramienta cuando el usuario recuerde solo una parte
-        del nombre del procedimiento.
+        Use this tool when the user only remembers part of the
+        procedure name.
 
-        Devuelve el esquema y el nombre de los procedimientos encontrados.
+        Returns the schema and name of the matching procedures.
     """
     return sql.search_procedures(database,text)
 
 @mcp.tool()
 def search_text(database:str,text:str):
     """
-        Busca un texto dentro del código fuente de procedimientos y funciones.
+        Searches for text inside the source code of procedures and functions.
 
-        Utiliza esta herramienta cuando necesites localizar referencias a una
-        tabla, columna, procedimiento, función o cualquier fragmento de código.
+        Use this tool when you need to locate references to a
+        table, column, procedure, function, or any code snippet.
 
-        Devuelve los objetos que contienen el texto buscado.
+        Returns the objects that contain the searched text.
     """
     return sql.search_text(database,text)
 
 @mcp.tool()
 def list_foreign_keys(database: str):
     """
-    Lista todas las claves foráneas de una base de datos.
+    Lists all foreign keys in a database.
 
-    Devuelve las tablas relacionadas, las columnas involucradas y las
-    acciones configuradas para UPDATE y DELETE.
+    Returns the related tables, the columns involved, and the
+    configured actions for UPDATE and DELETE.
     """
     return sql.list_foreign_keys(database)
 
 @mcp.tool()
 def find_relationships(database:str,table:str):
     """
-    Busca todas las relaciones de una tabla.
+    Finds all relationships of a table.
 
-    Incluye relaciones entrantes y salientes.
+    Includes incoming and outgoing relationships.
     """
     return sql.find_relationships(database,table)
 
 '''
-    Consultas para extracción de datos
+    Data extraction queries
 '''
 @mcp.tool()
 def execute_query(database: str, query: str):
     """
-    Ejecuta una consulta SQL de solo lectura.
+    Executes a read-only SQL query.
 
-    Solo se permiten SELECT y CTE.
+    Only SELECT and CTE are allowed.
     """
     return sql.execute_query(database, query)
 
 @mcp.tool()
 def ping():
     """
-    Verifica que el MCP esté funcionando y que exista conexión con SQL Server.
+    Verifies that the MCP is running and connected to SQL Server.
     """
     return sql.ping()
 
 
 '''
-    Creación y edición de objetos
+    Object creation and editing
 '''
 @mcp.tool()
 def execute_ddl(database: str, sql_text: str, description: str):
     """
-    Ejecuta CREATE y ALTER sobre objetos SQL Server.
+    Executes CREATE and ALTER on SQL Server objects.
     """
     return sql.execute_ddl(
         database,
@@ -201,16 +345,16 @@ def execute_ddl(database: str, sql_text: str, description: str):
 @mcp.tool()
 def execute_dml(database: str, query: str, confirmed: bool = False):
     """
-    Ejecuta INSERT, UPDATE o DELETE sobre datos.
+    Executes INSERT, UPDATE, or DELETE on data.
 
-    Requiere confirmed=True como medida de seguridad.
-    El agente mustra los datos que se van a modificar o agregar antes de ejecutar.
-    El agente debe solicitar confirmación al usuario antes de ejecutar.
+    Requires confirmed=True as a security measure.
+    The agent must show the data to be modified or added before executing.
+    The agent must ask the user for confirmation before executing.
     """
     if not confirmed:
         return {
             "success": False,
-            "error": "Operación no confirmada. Debes establecer confirmed=True para ejecutar DML."
+            "error": "Unconfirmed operation. You must set confirmed=True to execute DML."
         }
 
     return sql.execute_dml(database, query)

@@ -1,6 +1,6 @@
 import pyodbc
-import Config
 import re
+from services.ConfigManager import config_manager
 from services.MigrationServices import MigrationService
 
 
@@ -9,21 +9,16 @@ class SqlServer:
     def __init__(self):
         self.migration = MigrationService()
 
-    def connect(self, database="dbWaste2"):
+    def connect(self, database=None):
 
-        connection = pyodbc.connect(
+        connection_string = config_manager.build_connection_string(database)
 
-            f"DRIVER={{{Config.DRIVER}}};"
-            f"SERVER={Config.SERVER};"
-            f"DATABASE={database};"
-            "Trusted_Connection=yes;"
-            "TrustServerCertificate=yes;"
-        )
+        connection = pyodbc.connect(connection_string)
 
         return connection
 
     '''
-        Consulta
+        Query
     '''
 
     def ping(self):
@@ -37,7 +32,7 @@ class SqlServer:
 
             return {
                 "success": True,
-                "message": "Conexión exitosa.",
+                "message": "Connection successful.",
                 "server": row.ServerName
             }
 
@@ -45,7 +40,7 @@ class SqlServer:
 
             return {
                 "success": False,
-                "message": "No fue posible conectar con SQL Server.",
+                "message": "Could not connect to SQL Server.",
                 "error": str(ex)
             }
 
@@ -679,14 +674,14 @@ class SqlServer:
         for word in forbidden:
 
             if word in sql:
-                raise Exception(f"Operación no permitida: {word}")
+                raise Exception(f"Operation not allowed: {word}")
 
         if not (
                 sql.startswith("SELECT")
                 or sql.startswith("WITH")
         ):
             raise Exception(
-                "Solo se permiten consultas SELECT."
+                "Only SELECT queries are allowed."
             )
 
     def execute_query(self, database, query):
@@ -760,13 +755,13 @@ class SqlServer:
         if re.search(r"\bDROP\b", sql, re.IGNORECASE):
             return {
                 "success": False,
-                "error": "DROP no está permitido. Debes eliminar el objeto manualmente desde SQL Server Management Studio o Azure Data Studio."
+                "error": "DROP is not allowed. You must delete the object manually from SQL Server Management Studio or Azure Data Studio."
             }
 
         if not self.validate_ddl(sql):
             return {
                 "success": False,
-                "error": "Solo se permiten CREATE y ALTER de objetos."
+                "error": "Only CREATE and ALTER operations are allowed."
             }
 
         info = self.parse_ddl(sql)
@@ -774,7 +769,7 @@ class SqlServer:
         if info is None:
             return {
                 "success": False,
-                "error": "No se pudo identificar el objeto DDL."
+                "error": "Could not identify the DDL object."
             }
 
         connection = self.connect(database)
@@ -785,10 +780,10 @@ class SqlServer:
 
             connection.commit()
 
-            # 1. Crear estructura de carpetas
+            # 1. Create folder structure
             self.migration.ensure_structure(database)
 
-            # 2. Recuperar nuevamente el objeto desde SQL Server
+            # 2. Fetch the object definition from SQL Server again
             if info["objectType"] == "PROCEDURE":
 
                 definition = self.describe_procedure(
@@ -824,10 +819,10 @@ class SqlServer:
 
             if definition is None:
                 raise Exception(
-                    f"No fue posible recuperar la definición del {info['objectType']} '{info['objectName']}'."
+                    f"Could not retrieve the definition of {info['objectType']} '{info['objectName']}'."
                 )
 
-            # 3. Guardar Current.sql
+            # 3. Save Current.sql
             self.migration.save_current_object(
                 database,
                 info["objectType"],
@@ -836,7 +831,7 @@ class SqlServer:
                 description
             )
 
-            # 4. Crear migración
+            # 4. Create migration
             migration = self.migration.create_migration(
                 database,
                 info["objectType"],
@@ -844,7 +839,7 @@ class SqlServer:
                 definition["definition"]
             )
 
-            # 5. Registrar el cambio
+            # 5. Log the change
             self.migration.log_change(
                 database,
                 info["objectType"],
@@ -888,7 +883,7 @@ class SqlServer:
         if not self.validate_dml(query):
             return {
                 "success": False,
-                "error": "Solo se permiten INSERT, UPDATE y DELETE."
+                "error": "Only INSERT, UPDATE and DELETE are allowed."
             }
 
         connection = self.connect(database)

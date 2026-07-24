@@ -1,0 +1,11 @@
+{
+  "server": "",
+  "port": "",
+  "database": "",
+  "driver": "ODBC Driver 18 for SQL Server",
+  "auth_type": "windows",
+  "username": "",
+  "password": "",
+  "trust_server_certificate": true,
+  "sql_repository": ""
+}

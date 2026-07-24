@@ -1,115 +1,214 @@
 # MCP SQL Server
 
-MCP (Model Context Protocol) para gestión de bases de datos SQL Server. Expone herramientas de consulta, análisis y modificación de objetos de base de datos mediante FastMCP.
+MCP (Model Context Protocol) for managing SQL Server databases. Exposes query, analysis, modification, and connection configuration tools via FastMCP.
 
 ---
 
-## Configuración
+## Requirements
 
-| Variable | Descripción                                       |
-|---|---------------------------------------------------|
-| `SERVER` | Servidor SQL Server (127.0.0.1:1433)              |
-| `DRIVER` | ODBC Driver 18 for SQL Server                     |
-| `SQL_REPOSITORY` | Ruta donde se persisten migraciones y Current.sql |
+- Python 3.10+
+- ODBC Driver for SQL Server
+- opencode (or any MCP client)
 
----
+### ODBC Driver
 
-## Herramientas MCP (Server.py)
-
-### Exploración de objetos
-
-| Herramienta | Parámetros | Descripción |
-|---|---|---|
-| `ping` | — | Verifica conectividad con SQL Server |
-| `list_databases` | — | Lista todas las bases activas |
-| `list_tables` | database | Lista tablas de una base |
-| `describe_table` | database, table | Columnas, tipos, nulos, defaults |
-| `list_procedures` | database | Lista procedimientos almacenados |
-| `describe_procedure` | database, procedure | Código fuente y parámetros del SP |
-| `list_functions` | database | Lista funciones |
-| `describe_function` | database, function | Código fuente y parámetros de la función |
-| `search_tables` | database, text | Busca tablas por nombre parcial (LIKE) |
-| `search_columns` | database, text | Busca columnas por nombre en todas las tablas |
-| `search_procedures` | database, text | Busca SP por nombre parcial |
-| `search_text` | database, text | Busca texto en definiciones de SP/funciones |
-| `list_foreign_keys` | database | Lista todas las FK de la base |
-| `find_relationships` | database, table | Relaciones entrantes y salientes de una tabla |
-
-### Manipulación de datos
-
-| Herramienta | Parámetros | Descripción |
-|---|---|---|
-| `execute_query` | database, query | SELECT o CTE (solo lectura con validación) |
-| `execute_dml` | database, query, confirmed | INSERT/UPDATE/DELETE (requiere confirmed=True) |
-| `execute_ddl` | database, sql_text, description | CREATE/ALTER con migración automática |
-
----
-
-## Clase SqlServer (services/SqlServer.py)
-
-Métodos privados de validación y parseo:
-
-| Método | Parámetros | Descripción |
-|---|---|---|
-| `connect` | database="dbWaste2" | Abre conexión pyodbc con Trusted_Connection |
-| `ping` | — | SELECT @@SERVERNAME, retorna éxito/error |
-| `list_databases` | — | SELECT FROM sys.databases WHERE state=0 |
-| `list_tables` | database | SELECT FROM INFORMATION_SCHEMA.TABLES |
-| `describe_table` | database, table | SELECT FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME=? |
-| `list_procedures` | database | JOIN sys.procedures + sys.schemas |
-| `describe_procedure` | database, procedure | sys.procedures + sys.sql_modules + sys.parameters |
-| `list_functions` | database | sys.objects WHERE type IN ('FN','IF','TF') |
-| `describe_function` | database, function | sys.objects + sys.sql_modules + sys.parameters |
-| `search_tables` | database, text | INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME LIKE '%text%' |
-| `search_columns` | database, text | INFORMATION_SCHEMA.COLUMNS WHERE COLUMN_NAME LIKE '%text%' |
-| `search_procedures` | database, text | sys.procedures WHERE name LIKE '%text%' |
-| `search_text` | database, text | sys.sql_modules WHERE definition LIKE '%text%' |
-| `list_foreign_keys` | database | sys.foreign_keys + sys.foreign_key_columns + sys.tables + sys.columns |
-| `find_relationships` | database, table | Misma lógica que FK pero filtra por tabla y agrega Direction (INCOMING/OUTGOING) |
-| `validate_query` | query | Rechaza INSERT, UPDATE, DELETE, DROP, ALTER, CREATE, TRUNCATE, MERGE. Solo SELECT/WITH |
-| `execute_query` | database, query | Valida, ejecuta, retorna array de dicts |
-| `parse_ddl` | sql | Regex para extraer operation, objectType, schema, objectName del DDL |
-| `validate_ddl` | sql | Verifica que empiece con CREATE/ALTER PROCEDURE|FUNCTION|VIEW|TABLE |
-| `execute_ddl` | database, sql, description | Valida, ejecuta, persiste Current.sql, crea migración, loggea cambio |
-| `validate_dml` | sql | Verifica que empiece con INSERT, UPDATE o DELETE |
-| `execute_dml` | database, query | Valida, ejecuta, retorna filas afectadas |
-| `describe_table_script` | database, table | Genera script CREATE TABLE a partir de INFORMATION_SCHEMA.COLUMNS |
-
----
-
-## Clase MigrationService (services/MigrationServices.py)
-
-| Método | Parámetros | Descripción |
-|---|---|---|
-| `__init__` | — | Inicializa root = Path(SQL_REPOSITORY) |
-| `ensure_structure` | database | Crea carpetas Procedures, Functions, Views, Tables, Migrations/, Logs/ |
-| `save_current_object` | database, object_type, object_name, definition, description, author | Guarda Current.sql con bloque HISTORY versionado |
-| `create_migration` | database, object_type, object_name, sql | Crea archivo YYYYMMDD_NNN_Nombre.sql en Migrations/ |
-| `log_change` | database, object_type, object_name, operation, description, migration | Append a Logs/Changes.jsonl |
-| `update_ai_history` | definition, description, author, existing_history, existing_version | Inyecta/complementa bloque HISTORY en el SQL |
-| `get_object_folder` | database, object_type, object_name | Retorna Path a la carpeta del objeto, creándola si no existe |
-
----
-
-## Flujo DDL (execute_ddl)
-
+**Windows**
 ```
-1. Validar: no DROP, solo CREATE/ALTER de PROCEDURE|FUNCTION|VIEW|TABLE
-2. Parsear DDL → extraer operación, tipo, schema, nombre
-3. Ejecutar SQL en transacción
-4. Commit
-5. MigrationService.ensure_structure(database)
-6. Recuperar definición actual del objeto desde SQL Server
-7. MigrationService.save_current_object() → Current.sql con HISTORY
-8. MigrationService.create_migration() → archivo versionado
-9. MigrationService.log_change() → Changes.jsonl
+Download and install: https://learn.microsoft.com/en-us/sql/connect/odbc/download-odbc-driver-for-sql-server
+```
+
+**Linux (Ubuntu/Debian)**
+```bash
+curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo tee /etc/apt/trusted.gpg.d/microsoft.asc
+sudo add-apt-repository "$(curl -fsSL https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list)"
+sudo apt-get update
+sudo apt-get install -y mssql-tools18 unixodbc-dev
+```
+
+**Linux (RHEL/Fedora)**
+```bash
+sudo curl -o /etc/yum.repos.d/mssql-release.repo https://packages.microsoft.com/config/rhel/8/prod.repo
+sudo yum install -y mssql-tools18 unixodbc-devel
 ```
 
 ---
 
-## Documentación adicional
+## Installation
+
+**1. Clone the repository**
+```bash
+git clone <repo-url>
+cd MCP_SQLSERVER
+```
+
+**2. Create virtual environment**
 
 ```bash
-pip install -r requirements.txt
-python Server.py
+# Windows
+python -m venv .venv
+.venv\Scripts\activate
+
+# Linux
+python3 -m venv .venv
+source .venv/bin/activate
 ```
+
+**3. Install dependencies**
+```bash
+pip install -r requirements.txt
+```
+
+---
+
+## MCP configuration in opencode
+
+Add this to your opencode config file (`opencode.json` or `~/.config/opencode/opencode.json`):
+
+**Linux**
+```json
+{
+  "mcp": {
+    "sqlserver": {
+      "type": "local",
+      "enabled": true,
+      "command": [
+        "/full/path/to/MCP_SQLSERVER/.venv/bin/python",
+        "/full/path/to/MCP_SQLSERVER/Server.py"
+      ]
+    }
+  }
+}
+```
+
+**Windows**
+```json
+{
+  "mcp": {
+    "sqlserver": {
+      "type": "local",
+      "enabled": true,
+      "command": [
+        "C:\\full\\path\\to\\MCP_SQLSERVER\\.venv\\Scripts\\python.exe",
+        "C:\\full\\path\\to\\MCP_SQLSERVER\\Server.py"
+      ]
+    }
+  }
+}
+```
+
+---
+
+## Getting started (configuring the connection)
+
+When the MCP starts for the first time, the connection is empty. The assistant will guide you to configure it using these tools:
+
+| Tool | Parameters | Description |
+|---|---|---|
+| `configure_connection` | server, auth_type, database, port, driver, username, password, trust_server_certificate, sql_repository | Sets all parameters at once |
+| `set_config` | server, port, database, driver, auth_type, username, password, trust_server_certificate, sql_repository | Updates only the given fields (the rest are preserved) |
+| `get_config` | — | Shows the current config (password is hidden) |
+| `test_connection` | database (optional) | Tests connectivity with the current settings |
+
+**Typical flow:**
+
+```
+1. configure_connection(
+       server="MY-SERVER",
+       port="1433",
+       auth_type="sqlserver",
+       username="my_user",
+       password="my_password",
+       database="MyDB"
+   )
+2. test_connection()
+3. list_databases()
+4. list_tables("MyDB")
+5. describe_table("MyDB", "MyTable")
+```
+
+### Authentication types
+
+- **windows**: Uses `Trusted_Connection=yes`. No username or password required (domain session).
+- **sqlserver**: Uses `UID` and `PWD`. Requires username and password.
+
+> The configuration is persisted in `config.json`. You can change server or database at any time by calling `configure_connection` or `set_config` again.
+
+---
+
+## MCP Tools
+
+### Configuration
+
+| Tool | Parameters | Description |
+|---|---|---|
+| `get_config` | — | Shows current config (password hidden) |
+| `set_config` | server, port, database, driver, auth_type, username, password, trust_server_certificate, sql_repository | Updates specific fields in `config.json` |
+| `configure_connection` | server, auth_type, database, port, driver, username, password, trust_server_certificate, sql_repository | Sets all connection parameters at once |
+| `test_connection` | database (optional) | Tests the connection with the current config |
+
+### Object exploration
+
+| Tool | Parameters | Description |
+|---|---|---|
+| `ping` | — | Checks SQL Server connectivity |
+| `list_databases` | — | Lists all active databases |
+| `list_tables` | database | Lists tables in a database |
+| `describe_table` | database, table | Columns, types, nulls, defaults |
+| `list_procedures` | database | Lists stored procedures |
+| `describe_procedure` | database, procedure | Source code and parameters of the SP |
+| `list_functions` | database | Lists functions |
+| `describe_function` | database, function | Source code and parameters of the function |
+| `search_tables` | database, text | Searches tables by partial name (LIKE) |
+| `search_columns` | database, text | Searches columns by name across all tables |
+| `search_procedures` | database, text | Searches SP by partial name |
+| `search_text` | database, text | Searches text in SP/function definitions |
+| `list_foreign_keys` | database | Lists all FK in the database |
+| `find_relationships` | database, table | Incoming and outgoing relationships of a table |
+
+### Data manipulation
+
+| Tool | Parameters | Description |
+|---|---|---|
+| `execute_query` | database, query | SELECT or CTE (read-only with validation) |
+| `execute_dml` | database, query, confirmed | INSERT/UPDATE/DELETE (requires confirmed=True) |
+| `execute_ddl` | database, sql_text, description | CREATE/ALTER with automatic migration |
+
+---
+
+## Change tracking (Logs and migrations)
+
+Every time you run `execute_ddl` (CREATE/ALTER), the system automatically saves the full history in `sql_repository`. You never lose track of what was modified.
+
+### What is saved?
+
+```
+sql_repository/
+└── MyDB/
+    ├── Procedures/
+    │   └── MyProcedure/
+    │       └── Current.sql              ← current definition with history
+    ├── Functions/
+    ├── Views/
+    ├── Tables/
+    ├── Migrations/
+    │   └── Procedures/
+    │       └── 20260724_001_MyProcedure.sql   ← each change is a file
+    └── Logs/
+        └── Changes.jsonl                ← full audit log in JSONL
+```
+
+- **Current.sql**: Contains the current object definition plus a `HISTORY` block with all previous versions, date, author, and summary of each change.
+- **Migrations/**: Each DDL generates a versioned SQL file (`YYYYMMDD_NNN_Name.sql`) with the exact change. You can review or revert manually.
+- **Logs/Changes.jsonl**: Audit log in JSONL format (one line per change), easy to process with scripts or search with grep.
+
+### Example entry in Changes.jsonl
+
+```json
+{"date": "2026-07-24T20:04:33", "database": "MyDB", "objectType": "PROCEDURE", "object": "MyProcedure", "operation": "CREATE", "description": "Create test procedure", "migration": "20260724_001_MyProcedure.sql"}
+```
+
+### Why is this important?
+
+- You can revert to a previous version of any object at any time.
+- You know exactly what changed, when, and who did it.
+- The full `sql_repository` can be versioned in Git for end-to-end traceability.
