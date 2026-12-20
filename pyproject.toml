@@ -1,0 +1,76 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mcp-sqlserver"
+dynamic = ["version"]
+description = "MCP server for Microsoft SQL Server: connection config, object exploration, queries and migrations"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Cristhian Carreno" }]
+keywords = [
+    "mcp",
+    "model-context-protocol",
+    "sqlserver",
+    "sql-server",
+    "database",
+    "pyodbc",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database",
+    "Topic :: Software Development :: Libraries",
+    "Typing :: Typed",
+]
+dependencies = [
+    "mcp>=1.28,<2",
+    "pyodbc>=5.0,<6",
+    "platformdirs>=4.0,<5",
+]
+
+[project.urls]
+Homepage = "https://github.com/crcarreno/MCP_SQLSERVER"
+Repository = "https://github.com/crcarreno/MCP_SQLSERVER"
+Issues = "https://github.com/crcarreno/MCP_SQLSERVER/issues"
+
+[project.scripts]
+mcp-sqlserver = "mcp_sqlserver.server:main"
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.hatch.version]
+path = "src/mcp_sqlserver/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mcp_sqlserver"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE",
+    "/pyproject.toml",
+    "/compose.yaml",
+    "/.env.example",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: requires a SQL Server instance (Docker Compose); enable with MCP_SQLSERVER_RUN_INTEGRATION=1",
+]

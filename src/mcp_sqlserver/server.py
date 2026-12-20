@@ -1,9 +1,13 @@
-from mcp.server.fastmcp import FastMCP
-from services.SqlServer import SqlServer
-from services.ConfigManager import config_manager
-import Config
+import logging
+import sys
+from typing import Optional
 
-mcp = FastMCP("Graphify MCP")
+from mcp.server.fastmcp import FastMCP
+from .services.SqlServer import SqlServer
+from .services.ConfigManager import config_manager
+from . import config as Config
+
+mcp = FastMCP("mcp-sqlserver")
 
 sql = SqlServer()
 
@@ -99,17 +103,17 @@ def configure_connection(
     auth_type must be "windows" for domain auth or "sqlserver" for
     username/password authentication.
     """
-    config_manager.save({
-        "server": server,
-        "port": port,
-        "database": database,
-        "driver": driver,
-        "auth_type": auth_type,
-        "username": username,
-        "password": password,
-        "trust_server_certificate": trust_server_certificate,
-        "sql_repository": sql_repository
-    })
+    config_manager.update(
+        server=server,
+        port=port,
+        database=database,
+        driver=driver,
+        auth_type=auth_type,
+        username=username,
+        password=password,
+        trust_server_certificate=trust_server_certificate,
+        sql_repository=sql_repository
+    )
 
     _refresh_config()
 
@@ -360,5 +364,56 @@ def execute_dml(database: str, query: str, confirmed: bool = False):
     return sql.execute_dml(database, query)
 
 
+@mcp.tool()
+def set_access_policy(
+    allow_ddl: Optional[bool] = None,
+    allow_dml: Optional[bool] = None
+):
+    """
+    Updates the SQL Server access policy persisted in config.json.
+
+    By default both permissions are disabled (fail closed):
+    - allow_ddl enables CREATE and ALTER operations via execute_ddl.
+      DROP remains blocked regardless of this setting.
+    - allow_dml enables INSERT, UPDATE and DELETE via execute_dml.
+      execute_dml still requires confirmed=True.
+    - execute_query always remains read-only (SELECT and CTE only).
+
+    Only the permissions provided (non-null) are changed; the rest are
+    preserved. At least one of allow_ddl or allow_dml must be provided.
+    """
+    if allow_ddl is None and allow_dml is None:
+        return {
+            "success": False,
+            "error": "Provide at least one permission to update: allow_ddl or allow_dml."
+        }
+
+    try:
+        policy = config_manager.update_access_policy(
+            allow_ddl=allow_ddl,
+            allow_dml=allow_dml
+        )
+    except (ValueError, TypeError) as ex:
+        return {
+            "success": False,
+            "error": str(ex)
+        }
+
+    return {
+        "success": True,
+        "message": "Access policy updated.",
+        "access_policy": policy
+    }
+
+
+def main() -> None:
+    logging.basicConfig(
+        level=logging.WARNING,
+        stream=sys.stderr,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    mcp.run(transport="stdio")
+
+
 if __name__ == "__main__":
-    mcp.run()
+    main()

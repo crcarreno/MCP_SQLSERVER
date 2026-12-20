@@ -1,4 +1,4 @@
-from services.ConfigManager import ConfigManager, config_manager
+from .services.ConfigManager import ConfigManager, config_manager
 
 
 def refresh():

@@ -1,14 +1,23 @@
 from pathlib import Path
 from datetime import datetime
-from Config import SQL_REPOSITORY
+from .ConfigManager import config_manager
 import json
 import re
 
 
 class MigrationService:
 
-    def __init__(self):
-        self.root = Path(SQL_REPOSITORY)
+    @property
+    def root(self) -> Path:
+        sql_repository = config_manager.get_sql_repository()
+
+        if not sql_repository:
+            raise ValueError(
+                "sql_repository is not configured. "
+                "Set it with set_config or configure_connection before running DDL."
+            )
+
+        return Path(sql_repository)
 
     def ensure_structure(self, database: str):
 

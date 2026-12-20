@@ -1,7 +1,7 @@
 import pyodbc
 import re
-from services.ConfigManager import config_manager
-from services.MigrationServices import MigrationService
+from .ConfigManager import config_manager
+from .MigrationServices import MigrationService
 
 
 class SqlServer:
@@ -579,11 +579,6 @@ class SqlServer:
                         rc.name AS ReferencedColumn,
                         TYPE_NAME(rc.user_type_id) AS ReferencedType,
 
-                        CASE
-                            WHEN pt.name = ? THEN 'OUTGOING'
-                            ELSE 'INCOMING'
-                        END AS Direction,
-
                         fk.delete_referential_action_desc AS DeleteAction,
                         fk.update_referential_action_desc AS UpdateAction
 
@@ -617,7 +612,6 @@ class SqlServer:
                         OR rt.name = ?
 
                     ORDER BY
-                        Direction,
                         ParentTable,
                         ReferencedTable,
                         ConstraintName;
@@ -647,8 +641,8 @@ class SqlServer:
                 "to_table": row.ReferencedTable,
                 "to_column": row.ReferencedColumn,
 
-                "delete_action": row.delete_referential_action_desc,
-                "update_action": row.update_referential_action_desc
+                "delete_action": row.DeleteAction,
+                "update_action": row.UpdateAction
 
             })
 
@@ -751,6 +745,18 @@ class SqlServer:
         return any(upper.startswith(item) for item in allowed)
 
     def execute_ddl(self, database: str, sql: str, description: str):
+
+        if not config_manager.is_ddl_allowed():
+            return {
+                "success": False,
+                "error": "DDL operations are disabled. Use set_access_policy(allow_ddl=True) to allow CREATE/ALTER operations."
+            }
+
+        if not config_manager.get_sql_repository():
+            return {
+                "success": False,
+                "error": "sql_repository is not configured. Set it with set_config or configure_connection before running DDL."
+            }
 
         if re.search(r"\bDROP\b", sql, re.IGNORECASE):
             return {
@@ -879,6 +885,12 @@ class SqlServer:
         return any(sql_upper.startswith(word) for word in allowed)
 
     def execute_dml(self, database: str, query: str):
+
+        if not config_manager.is_dml_allowed():
+            return {
+                "success": False,
+                "error": "DML operations are disabled. Use set_access_policy(allow_dml=True) to allow INSERT, UPDATE and DELETE."
+            }
 
         if not self.validate_dml(query):
             return {
